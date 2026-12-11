@@ -1,0 +1,47 @@
+trigger: none
+pr: none
+
+variables:
+  - group: user-migration-group
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Inventory
+    displayName: Azure DevOps inventory
+    jobs:
+      - job: InventoryReport
+        steps:
+          - checkout: none
+
+          - bash: |
+              set -euo pipefail
+              if ! command -v gh >/dev/null 2>&1; then
+                sudo apt-get update -qq
+                sudo apt-get install -y gh
+              fi
+              gh extension install github/gh-ado2gh
+            displayName: Install GitHub CLI and ADO2GH extension
+            env:
+              GH_TOKEN: $(GH_PAT)
+
+          - bash: |
+              set -euo pipefail
+              report_dir=$(mktemp -d)
+              trap 'rm -rf -- "$report_dir"' EXIT
+              cd "$report_dir"
+
+              gh ado2gh inventory-report --ado-org "$ADO_ORG"
+
+              artifact_dir="$BUILD_ARTIFACTSTAGINGDIRECTORY/inventory-report"
+              mkdir -p "$artifact_dir"
+              cp -- ./*.csv "$artifact_dir/"
+            displayName: Generate inventory CSVs
+            env:
+              ADO_ORG: $(ADO_ORG)
+              ADO_PAT: $(ADO_PAT)
+
+          - publish: $(Build.ArtifactStagingDirectory)/inventory-report
+            artifact: inventory-report
+            displayName: Publish inventory CSVs
